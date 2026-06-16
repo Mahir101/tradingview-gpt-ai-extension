@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trading AI Lab</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 360px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #131722; color: #d1d4dc; padding: 16px;
+    }
+    h1 { font-size: 15px; font-weight: 600; margin-bottom: 4px; color: #fff; }
+    .subtitle { font-size: 11px; color: #787b86; margin-bottom: 14px; }
+    .tab-row { display: flex; gap: 4px; margin-bottom: 12px; }
+    .tab {
+      flex: 1; padding: 7px; border: 1px solid #2a2e39; background: #1e222d;
+      color: #787b86; border-radius: 6px; font-size: 11px; cursor: pointer; text-align: center;
+    }
+    .tab.active { background: #2962ff; border-color: #2962ff; color: #fff; font-weight: 600; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .card {
+      background: #1e222d; border: 1px solid #2a2e39; border-radius: 8px;
+      padding: 14px; margin-bottom: 12px;
+    }
+    .card h2 { font-size: 13px; color: #fff; margin-bottom: 8px; }
+    .card p { font-size: 12px; color: #787b86; line-height: 1.55; margin-bottom: 10px; }
+    .card ol { font-size: 12px; color: #787b86; line-height: 1.6; padding-left: 18px; }
+    .card li { margin-bottom: 4px; }
+    label { font-size: 11px; color: #787b86; display: block; margin-bottom: 4px; }
+    select, input {
+      width: 100%; padding: 8px; margin-bottom: 10px;
+      background: #1e222d; border: 1px solid #2a2e39; border-radius: 6px;
+      color: #d1d4dc; font-size: 12px;
+    }
+    .status-box {
+      padding: 10px; background: #1e222d; border-radius: 6px; font-size: 12px;
+      line-height: 1.6; max-height: 120px; overflow-y: auto; border: 1px solid #2a2e39;
+    }
+    .status-item { padding: 2px 0; }
+    .status-item.error { color: #f23645; }
+    .status-item.success { color: #089981; }
+    .status-item.info { color: #d29922; }
+    .button-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .action-button {
+      width: 100%; padding: 10px 12px; border: 0; border-radius: 6px;
+      color: #fff; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .start-button { background: #2962ff; }
+    .secondary-button { background: #2a2e39; color: #d1d4dc; border: 1px solid #363a45; }
+    .stop-button { background: #f23645; }
+    .action-button:disabled { background: #2a2e39; color: #787b86; cursor: not-allowed; }
+    .hint { font-size: 11px; color: #787b86; margin-top: 6px; line-height: 1.4; }
+    .saved-badge { font-size: 11px; color: #089981; margin-bottom: 8px; display: none; }
+    .saved-badge.visible { display: block; }
+    .model-row { display: flex; gap: 6px; }
+    .model-row select { flex: 1; }
+    .model-row button {
+      width: auto; padding: 8px 10px; margin-bottom: 10px; background: #1e222d;
+      border: 1px solid #2a2e39; color: #d1d4dc; border-radius: 6px; cursor: pointer; font-size: 11px;
+    }
+    .key-status { font-size: 10px; color: #089981; margin-top: -6px; margin-bottom: 8px; }
+    .key-missing { color: #f23645; font-size: 11px; margin-bottom: 10px; display: none; }
+    .key-missing.visible { display: block; }
+  </style>
+</head>
+<body>
+  <h1>Trading AI Lab</h1>
+  <div class="subtitle">Settings &amp; utilities · batch runs on the chart sidebar</div>
+
+  <div class="tab-row">
+    <button class="tab active" data-tab="chart">Chart</button>
+    <button class="tab" data-tab="settings">Settings</button>
+    <button class="tab" data-tab="legacy">Multi-TF</button>
+  </div>
+
+  <div class="panel active" id="panel-chart">
+    <div class="card">
+      <h2>Chart sidebar is your command center</h2>
+      <p>Batch testing, chat, drawing guide, and reports all run from the <strong>AI Lab panel</strong> on your TradingView chart — not from this popup.</p>
+      <ol>
+        <li>Open <strong>chatgpt.com</strong> in a tab (for Multi-TF — no API key)</li>
+        <li>Open any TradingView chart → click <strong>◆ AI</strong></li>
+        <li><strong>Multi-TF</strong> or <strong>Actions → 4-TF capture</strong></li>
+        <li>Import ChatGPT reply → extract levels → draw lines</li>
+        <li>API key in Settings only needed for <strong>Batch</strong> / API analyze</li>
+      </ol>
+      <button id="open-sidebar-btn" class="action-button start-button" type="button">Open chart sidebar</button>
+      <div class="hint" id="chart-hint" style="margin-top:8px"></div>
+    </div>
+  </div>
+
+  <div class="panel" id="panel-settings">
+    <div class="saved-badge" id="saved-badge">✓ Settings saved</div>
+    <div class="key-missing" id="key-missing">API key required for batch analysis (except ChatGPT tab / local LLM)</div>
+
+    <label>AI Provider</label>
+    <select id="ai-provider">
+      <option value="openrouter">OpenRouter (recommended)</option>
+      <option value="grok">Grok (xAI)</option>
+      <option value="gemini">Google Gemini</option>
+      <option value="anthropic">Anthropic</option>
+      <option value="openai">OpenAI</option>
+      <option value="local">Local LLM (Ollama)</option>
+      <option value="chatgpt-tab">ChatGPT Tab (no API)</option>
+    </select>
+
+    <label>API Key</label>
+    <input type="password" id="api-key" placeholder="sk-or-v1-..." autocomplete="off" />
+    <div class="key-status" id="key-status"></div>
+
+    <label>Model</label>
+    <div class="model-row">
+      <select id="model-select"></select>
+      <button type="button" id="fetch-models-btn" title="Refresh models from OpenRouter">↻</button>
+    </div>
+    <label>Or enter custom model ID</label>
+    <input type="text" id="custom-model" placeholder="e.g. google/gemini-2.0-flash-exp:free" />
+
+    <label>API Endpoint (advanced)</label>
+    <input type="text" id="api-endpoint" placeholder="https://openrouter.ai/api/v1/chat/completions" />
+
+    <label>Indicator switch delay (ms)</label>
+    <input type="number" id="switch-delay" value="2000" min="500" step="100" />
+
+    <button id="save-settings-btn" class="action-button start-button" type="button">Save Settings</button>
+    <div class="hint">Multi-TF capture works with just chatgpt.com open — provider change optional. API key only for Batch / API analyze.</div>
+  </div>
+
+  <div class="panel" id="panel-legacy">
+    <div class="card">
+      <h2>Multi-timeframe capture</h2>
+      <p><strong>No API key.</strong> Open chatgpt.com first. Full workflow lives in the chart sidebar <strong>Multi-TF</strong> tab — this shortcut only starts capture.</p>
+    </div>
+    <div class="button-row">
+      <button id="start-btn" class="action-button start-button" type="button">Start</button>
+      <button id="stop-btn" class="action-button stop-button" type="button" disabled>Stop</button>
+    </div>
+    <div class="status-box" id="status">
+      <div class="status-item info">Ready</div>
+    </div>
+  </div>
+
+  <script src="../dist/popup/popup.js"></script>
+</body>
+</html>

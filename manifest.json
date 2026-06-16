@@ -1,0 +1,64 @@
+{
+  "manifest_version": 3,
+  "name": "Trading AI Lab",
+  "version": "2.2.0",
+  "description": "Smart Indicator Lab + AI Analyst — automate indicator combos on free TradingView and analyze with free AI",
+
+  "permissions": [
+    "activeTab",
+    "alarms",
+    "tabs",
+    "scripting",
+    "storage",
+    "clipboardRead",
+    "clipboardWrite",
+    "downloads"
+  ],
+
+  "host_permissions": [
+    "<all_urls>",
+    "*://*.tradingview.com/*",
+    "https://www.tradingview.com/*",
+    "https://tradingview.com/*",
+    "https://chatgpt.com/*",
+    "https://www.chatgpt.com/*",
+    "https://chat.openai.com/*",
+    "https://openrouter.ai/*",
+    "https://api.x.ai/*",
+    "https://generativelanguage.googleapis.com/*",
+    "https://api.anthropic.com/*",
+    "https://api.openai.com/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+
+  "background": {
+    "service_worker": "dist/background.js"
+  },
+
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.tradingview.com/chart/*",
+        "https://www.tradingview.com/chart/*",
+        "https://tradingview.com/chart/*"
+      ],
+      "js": ["dist/content/tradingview.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://www.chatgpt.com/*",
+        "https://chat.openai.com/*"
+      ],
+      "js": ["dist/content/chatgpt.js"],
+      "run_at": "document_idle"
+    }
+  ],
+
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "Trading AI Lab"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "trading-ai-extension",
+  "version": "1.0.0",
+  "description": "Smart Indicator Lab + AI Analyst for TradingView",
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "watch": "node esbuild.config.mjs --watch"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.272",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.6.0"
+  }
+}
