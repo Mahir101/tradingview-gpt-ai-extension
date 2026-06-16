@@ -6,8 +6,8 @@ import { closeDrawingGuide } from './drawing-guide';
 import { removeAllIndicators } from './indicators';
 
 export type DispatchContext = {
-  onBatchStart: (mode: BatchMode, presetId: string) => void;
-  onWatchlistScan: (mode: BatchMode, presetId: string) => void;
+  onBatchStart: (mode: BatchMode, presetId: string, maxPairs?: number) => void;
+  onWatchlistScan: (mode: BatchMode, presetId: string, maxPairs?: number) => void;
   onMultiTfStart: () => void;
   onImportChatGpt: () => void;
   onExtractAndGuide: () => void;
@@ -26,10 +26,13 @@ export type DispatchContext = {
   updateGuide: (text: string) => void;
 };
 
-function getBatchPreset(): { mode: BatchMode; presetId: string } {
-  const mode = (document.getElementById('tv-ai-lab-mode') as HTMLSelectElement)?.value as BatchMode || 'full-batch';
-  const presetId = (document.getElementById('tv-ai-lab-preset') as HTMLSelectElement)?.value || 'swing';
-  return { mode, presetId };
+function getBatchConfig(): { mode: BatchMode; presetId: string; maxPairs: number } {
+  const n = Number((document.getElementById('tv-ai-max-pairs') as HTMLInputElement | null)?.value);
+  return {
+    mode: 'full-batch',
+    presetId: 'favorites',
+    maxPairs: Number.isFinite(n) && n > 0 ? Math.floor(n) : 100,
+  };
 }
 
 function reportStatus(ctx: DispatchContext, text: string, analyze = false): void {
@@ -104,17 +107,17 @@ export function dispatchWorkflowAction(actionId: string, ctx: DispatchContext): 
       sendBgMessage({ type: 'CAPTURE_SCREENSHOT' }, ctx);
       break;
     case 'batch-start': {
-      const { mode, presetId } = getBatchPreset();
+      const { mode, presetId, maxPairs } = getBatchConfig();
       ctx.switchTab('batch');
       ctx.setRunning(true);
-      ctx.onBatchStart(mode, presetId);
+      ctx.onBatchStart(mode, presetId, maxPairs);
       break;
     }
     case 'watchlist-scan': {
-      const { mode, presetId } = getBatchPreset();
+      const { mode, presetId, maxPairs } = getBatchConfig();
       ctx.switchTab('batch');
       ctx.setRunning(true);
-      ctx.onWatchlistScan(mode, presetId);
+      ctx.onWatchlistScan(mode, presetId, maxPairs);
       break;
     }
     case 'remove-indicators':

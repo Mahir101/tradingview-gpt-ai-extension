@@ -5,7 +5,14 @@ import { closeDrawingGuide, startDrawingGuide } from './tradingview/drawing-guid
 import { applyHorizontalLevels, drawLevelOnChart, parsePriceLevels } from './tradingview/drawings';
 import { parseLevelsFromAI } from './tradingview/level-parser';
 import { captureChartScreenshot, getExtensionChromeState, setExtensionChromeHidden } from './tradingview/chart-capture';
-import { applyIndicatorCombo, getChartContext, removeAllIndicators, waitForChartReady } from './tradingview/indicators';
+import {
+  applyFavoriteIndicatorCombo,
+  applyIndicatorCombo,
+  getChartContext,
+  readFavoriteIndicators,
+  removeAllIndicators,
+  waitForChartReady,
+} from './tradingview/indicators';
 import { dispatchWorkflowAction } from './tradingview/action-dispatch';
 import {
   createSidebar,
@@ -62,15 +69,15 @@ function tryParseAndLaunchGuide(text: string, source: DrawingGuide['source']): b
 
 function initSidebar(): void {
   createSidebar({
-    onBatchStart: (mode, presetId) => {
+    onBatchStart: (_mode, _presetId, maxPairs) => {
       setSidebarRunning(true);
-      updateSidebarStatus('Starting batch test...');
-      sendRuntimeMessage({ type: 'START_INDICATOR_BATCH', mode, presetId });
+      updateSidebarStatus('Starting favorites batch test...');
+      sendRuntimeMessage({ type: 'START_FAVORITES_BATCH', maxPairs });
     },
-    onWatchlistScan: (mode, presetId) => {
+    onWatchlistScan: (_mode, _presetId, maxPairs) => {
       setSidebarRunning(true);
-      updateSidebarStatus('Scanning watchlist...');
-      sendRuntimeMessage({ type: 'START_WATCHLIST_SCAN', mode, presetId });
+      updateSidebarStatus('Scanning watchlist with favorites...');
+      sendRuntimeMessage({ type: 'START_WATCHLIST_SCAN', maxPairs });
     },
     onAnalyze: () => {
       if (!verifyExtensionContext()) {
@@ -167,15 +174,15 @@ function initSidebar(): void {
     },
     onAction: (actionId) => {
       dispatchWorkflowAction(actionId, {
-        onBatchStart: (mode, presetId) => {
+        onBatchStart: (_mode, _presetId, maxPairs) => {
           setSidebarRunning(true);
-          updateSidebarStatus('Starting batch test...');
-          sendRuntimeMessage({ type: 'START_INDICATOR_BATCH', mode, presetId });
+          updateSidebarStatus('Starting favorites batch test...');
+          sendRuntimeMessage({ type: 'START_FAVORITES_BATCH', maxPairs });
         },
-        onWatchlistScan: (mode, presetId) => {
+        onWatchlistScan: (_mode, _presetId, maxPairs) => {
           setSidebarRunning(true);
-          updateSidebarStatus('Scanning watchlist...');
-          sendRuntimeMessage({ type: 'START_WATCHLIST_SCAN', mode, presetId });
+          updateSidebarStatus('Scanning watchlist with favorites...');
+          sendRuntimeMessage({ type: 'START_WATCHLIST_SCAN', maxPairs });
         },
         onMultiTfStart: () => {
           if (!verifyExtensionContext()) {
@@ -269,6 +276,20 @@ chrome.runtime.onMessage.addListener((msg: TradingViewMessage & { type: string; 
   if (msg.type === 'APPLY_COMBO' && msg.combo) {
     applyIndicatorCombo(msg.combo, msg.delayMs ?? 2000)
       .then(() => sendResponse({ ok: true }))
+      .catch(err => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  if (msg.type === 'APPLY_FAVORITE_COMBO' && msg.combo) {
+    applyFavoriteIndicatorCombo(msg.combo, msg.delayMs ?? 2000)
+      .then(() => sendResponse({ ok: true }))
+      .catch(err => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  if (msg.type === 'READ_FAVORITE_INDICATORS') {
+    readFavoriteIndicators()
+      .then(indicators => sendResponse({ ok: true, indicators }))
       .catch(err => sendResponse({ ok: false, error: err.message }));
     return true;
   }

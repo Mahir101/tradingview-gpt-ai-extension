@@ -74,6 +74,23 @@ function findBuiltInsSidebarButton(): HTMLElement | null {
     || null;
 }
 
+function findFavoritesSidebarButton(): HTMLElement | null {
+  const dialog = findIndicatorDialog();
+  if (!dialog) return null;
+
+  const sidebarItems = Array.from(dialog.querySelectorAll(
+    '[data-qa-id^="indicator-sidebar-item"], [role="tab"], button, [class*="sidebar"] [class*="item"]',
+  )) as HTMLElement[];
+
+  return sidebarItems.find(item => {
+    const qa = item.getAttribute('data-qa-id') || '';
+    const label = normalizeText(item.textContent || item.getAttribute('aria-label') || '');
+    return qa.toLowerCase().includes('favorite')
+      || label === 'favorites'
+      || label.includes('favorites');
+  }) || null;
+}
+
 async function selectBuiltInsCategory(): Promise<void> {
   const btn = findBuiltInsSidebarButton();
   if (!btn) return;
@@ -86,12 +103,45 @@ async function selectBuiltInsCategory(): Promise<void> {
   }
 }
 
+async function selectFavoritesCategory(): Promise<void> {
+  const btn = findFavoritesSidebarButton();
+  if (!btn) throw new Error('Favorites category not found in Indicators dialog');
+
+  const isActive = btn.className.includes('active-')
+    || btn.getAttribute('aria-selected') === 'true'
+    || btn.querySelector('[class*="active-"]') !== null;
+  if (!isActive) {
+    await clickElement(btn);
+    await sleep(700);
+  }
+}
+
 function getListItems(builtInsOnly = true): HTMLElement[] {
   const dialog = findIndicatorDialog();
   if (!dialog) return [];
 
   const items = Array.from(dialog.querySelectorAll('[data-role="list-item"]')) as HTMLElement[];
   return builtInsOnly ? items.filter(isBuiltInListItem) : items;
+}
+
+function indicatorSourceFromDataId(dataId: string): IndicatorDef['source'] {
+  if (dataId.startsWith('STD;')) return 'builtin';
+  if (dataId.startsWith('PUB;')) return 'community';
+  if (dataId.startsWith('USER;')) return 'private';
+  return 'unknown';
+}
+
+function sanitizeIndicatorId(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80)
+    || `indicator-${Date.now()}`;
+}
+
+function getListItemTitle(el: HTMLElement): string {
+  return (el.getAttribute('data-title')
+    || el.querySelector('.title-cIIj4HrJ')?.textContent
+    || el.querySelector('[class*="title"]')?.textContent
+    || el.textContent
+    || '').trim();
 }
 
 function scoreListItem(el: HTMLElement, indicator: IndicatorDef): number {
@@ -138,6 +188,11 @@ async function waitForSearchResults(indicator: IndicatorDef, timeoutMs = 5000): 
 }
 
 async function openIndicatorsDialog(): Promise<void> {
+  await openIndicatorsDialogRaw();
+  await selectBuiltInsCategory();
+}
+
+async function openIndicatorsDialogRaw(): Promise<void> {
   if (findIndicatorDialog()) return;
 
   const btn = findIndicatorsButton();
@@ -148,8 +203,6 @@ async function openIndicatorsDialog(): Promise<void> {
   if (!findIndicatorDialog()) {
     throw new Error('Indicators dialog did not open');
   }
-
-  await selectBuiltInsCategory();
 }
 
 async function closeIndicatorsDialog(): Promise<void> {
@@ -168,6 +221,36 @@ async function clearSearch(): Promise<void> {
   if (!input) return;
   setInputValue(input, '');
   await sleep(300);
+}
+
+export async function readFavoriteIndicators(): Promise<IndicatorDef[]> {
+  await openIndicatorsDialogRaw();
+  try {
+    await selectFavoritesCategory();
+    await sleep(700);
+
+    const favorites = new Map<string, IndicatorDef>();
+    for (const item of getListItems(false)) {
+      const dataId = item.getAttribute('data-id') || '';
+      const name = getListItemTitle(item);
+      if (!dataId || !name) continue;
+
+      const id = sanitizeIndicatorId(dataId || name);
+      favorites.set(dataId || name, {
+        id,
+        name,
+        searchTerm: name,
+        category: 'other',
+        dataId,
+        source: indicatorSourceFromDataId(dataId),
+        lastSeenAt: Date.now(),
+      });
+    }
+
+    return Array.from(favorites.values());
+  } finally {
+    await closeIndicatorsDialog();
+  }
 }
 
 /**
@@ -228,6 +311,67 @@ async function addIndicatorInOpenDialog(indicator: IndicatorDef): Promise<void> 
   await waitForIndicatorCount(beforeCount + 1, 5000);
 }
 
+function scoreFavoriteListItem(el: HTMLElement, indicator: IndicatorDef): number {
+  const dataId = el.getAttribute('data-id') || '';
+  const title = normalizeText(getListItemTitle(el));
+  const expectedDataId = indicator.dataId || '';
+  const expectedTitle = normalizeText(indicator.name || indicator.searchTerm);
+
+  if (expectedDataId && dataId === expectedDataId) return 100;
+  if (title && expectedTitle && title === expectedTitle) return 90;
+  if (title && expectedTitle && (title.includes(expectedTitle) || expectedTitle.includes(title))) return 70;
+  return 0;
+}
+
+function findFavoriteListItem(indicator: IndicatorDef): HTMLElement | null {
+  let best: HTMLElement | null = null;
+  let bestScore = 0;
+  for (const item of getListItems(false)) {
+    const score = scoreFavoriteListItem(item, indicator);
+    if (score > bestScore) {
+      best = item;
+      bestScore = score;
+    }
+  }
+  return bestScore >= 70 ? best : null;
+}
+
+async function waitForFavoriteResult(indicator: IndicatorDef, timeoutMs = 5000): Promise<HTMLElement | null> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const match = findFavoriteListItem(indicator);
+    if (match) return match;
+    await sleep(200);
+  }
+  return findFavoriteListItem(indicator);
+}
+
+async function addFavoriteIndicatorInOpenDialog(indicator: IndicatorDef): Promise<void> {
+  if (countActiveIndicators() >= MAX_FREE_INDICATORS) {
+    throw new Error(`Free plan limit: already have ${MAX_FREE_INDICATORS} indicators on chart`);
+  }
+
+  await selectFavoritesCategory();
+  await clearSearch();
+
+  let match = await waitForFavoriteResult(indicator, 1200);
+  const input = findSearchInput();
+  if (!match && input) {
+    setInputValue(input, indicator.searchTerm || indicator.name);
+    await sleep(700);
+    match = await waitForFavoriteResult(indicator);
+  }
+
+  if (!match) {
+    throw new Error(`Favorite indicator not found: ${indicator.name}`);
+  }
+
+  const row = match.querySelector('.main-WeNdU0sq') as HTMLElement || match;
+  const beforeCount = countActiveIndicators();
+  await clickElement(row);
+  await waitForIndicatorCount(beforeCount + 1, 7000);
+}
+
 export async function applyIndicatorCombo(
   combo: IndicatorCombo,
   delayMs = 2000,
@@ -254,6 +398,31 @@ export async function applyIndicatorCombo(
 
   // STEP 5: WAIT for chart to render both indicators
   await waitForIndicatorCount(toAdd.length, delayMs + 2000);
+  await sleep(Math.min(delayMs, 1200));
+}
+
+export async function applyFavoriteIndicatorCombo(
+  combo: IndicatorCombo,
+  delayMs = 2000,
+): Promise<void> {
+  await removeAllIndicators();
+  await sleep(500);
+
+  const toAdd = combo.indicators.slice(0, MAX_FREE_INDICATORS);
+  if (!toAdd.length) throw new Error('Combo has no indicators');
+
+  await openIndicatorsDialogRaw();
+
+  try {
+    for (let i = 0; i < toAdd.length; i++) {
+      await addFavoriteIndicatorInOpenDialog(toAdd[i]);
+      if (i < toAdd.length - 1) await sleep(delayMs);
+    }
+  } finally {
+    await closeIndicatorsDialog();
+  }
+
+  await waitForIndicatorCount(toAdd.length, delayMs + 3000);
   await sleep(Math.min(delayMs, 1200));
 }
 

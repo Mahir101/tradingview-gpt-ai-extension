@@ -9,6 +9,9 @@ export interface IndicatorDef {
   name: string;
   searchTerm: string;
   category: 'trend' | 'momentum' | 'volatility' | 'volume' | 'other';
+  dataId?: string;
+  source?: 'builtin' | 'community' | 'private' | 'favorite' | 'unknown';
+  lastSeenAt?: number;
 }
 
 export interface IndicatorCombo {
@@ -94,6 +97,7 @@ export interface CycleState {
 export type BackgroundMessageType =
   | 'START_CYCLE'
   | 'START_INDICATOR_BATCH'
+  | 'START_FAVORITES_BATCH'
   | 'START_WATCHLIST_SCAN'
   | 'PAUSE_BATCH'
   | 'RESUME_BATCH'
@@ -121,6 +125,8 @@ export type BackgroundMessageType =
   | 'DRAWING_GUIDE_READY'
   | 'DRAWING_GUIDE_STATUS'
   | 'GET_BATCH_RESULTS'
+  | 'GET_FAVORITE_INDICATORS'
+  | 'REFRESH_FAVORITE_INDICATORS'
   | 'OPEN_SIDEBAR'
   | 'FETCH_CHATGPT_RESPONSE'
   | 'ANALYZE_AND_GUIDE'
@@ -159,6 +165,8 @@ export interface BackgroundMessage {
   forceChatGpt?: boolean;
   debugLog?: DebugLogEntry;
   debugLogs?: DebugLogEntry[];
+  indicators?: IndicatorDef[];
+  maxPairs?: number;
 }
 
 export interface TradingViewMessage {
@@ -167,7 +175,9 @@ export interface TradingViewMessage {
     | 'PING'
     | 'STOP_CYCLE'
     | 'APPLY_COMBO'
+    | 'APPLY_FAVORITE_COMBO'
     | 'REMOVE_ALL_INDICATORS'
+    | 'READ_FAVORITE_INDICATORS'
     | 'GET_CHART_CONTEXT'
     | 'CAPTURE_CHART'
     | 'SET_CAPTURE_UI_HIDDEN'

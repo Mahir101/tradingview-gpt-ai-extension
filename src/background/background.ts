@@ -15,6 +15,7 @@ import { parseLevelsFromAI } from '../content/tradingview/level-parser';
 import type { DrawingGuide } from '../types/drawing-guide';
 import { getProviderConfig } from '../config/ai-providers';
 import { addChatMessage, getChatHistory, clearChatHistory } from '../storage/chat-history';
+import { getFavoriteIndicators, saveFavoriteIndicators } from '../storage/favorite-indicators';
 import { getBatchResults } from '../storage/results-store';
 import { getSettings, saveSettings } from '../storage/settings';
 import type { BackgroundMessage, BatchMode, DebugLogEntry, ExtensionSettings } from '../types';
@@ -470,6 +471,50 @@ chrome.runtime.onMessage.addListener((msg: any, sender, sendResponse) => {
     return true;
   }
 
+  if (msg.type === 'GET_FAVORITE_INDICATORS') {
+    getFavoriteIndicators().then(state => sendResponse({ ok: true, ...state }));
+    return true;
+  }
+
+  if (msg.type === 'REFRESH_FAVORITE_INDICATORS') {
+    (async () => {
+      let tvTabId: number | null = null;
+      let uiHidden = false;
+      try {
+        const tvTab = await getTvTabOrThrow(tradingViewTabFromSender(sender));
+        tvTabId = tvTab.id;
+        await setAutomationUiHidden(tvTab.id, true, 'refresh_favorite_indicators');
+        uiHidden = true;
+        await switchToTab(tvTab.id);
+
+        const res = await sendMessageToTab(
+          tvTab.id,
+          { type: 'READ_FAVORITE_INDICATORS' },
+          'dist/content/tradingview.js',
+          25_000,
+        );
+        if (!res?.ok) throw new Error(res?.error || 'Could not read TradingView favorites');
+
+        const state = await saveFavoriteIndicators(res.indicators || []);
+        await notifyAll({
+          type: 'STATUS',
+          step: `favorites_refreshed_${state.indicators.length}`,
+          message: `Saved ${state.indicators.length} favorite indicator(s)`,
+        }, tvTab.id);
+        sendResponse({ ok: true, ...state });
+      } catch (err) {
+        const error = err instanceof Error ? err.message : 'Favorite refresh failed';
+        await notifyAll({ type: 'ERROR', error }, tvTabId);
+        sendResponse({ ok: false, error });
+      } finally {
+        if (uiHidden && tvTabId) {
+          await setAutomationUiHidden(tvTabId, false, 'refresh_favorite_indicators').catch(() => {});
+        }
+      }
+    })();
+    return true;
+  }
+
   if (msg.type === 'DEBUG_LOG' && msg.debugLog) {
     if (!sender.tab?.id && msg.debugLog.source === 'background') {
       sendResponse({ ok: true });
@@ -781,7 +826,7 @@ chrome.runtime.onMessage.addListener((msg: any, sender, sendResponse) => {
     return true;
   }
 
-  if (msg.type === 'START_INDICATOR_BATCH' || msg.type === 'START_WATCHLIST_SCAN') {
+  if (msg.type === 'START_INDICATOR_BATCH' || msg.type === 'START_FAVORITES_BATCH' || msg.type === 'START_WATCHLIST_SCAN') {
     if (cycleActive || batchRunner.isRunning()) {
       sendResponse({ ok: false, error: 'A batch is already running' });
       return true;
@@ -820,6 +865,15 @@ chrome.runtime.onMessage.addListener((msg: any, sender, sendResponse) => {
         uiHidden = true;
         notifyAll({ type: 'STATUS', step: 'batch_started' });
 
+        const favorites = await getFavoriteIndicators();
+        if (favorites.indicators.length < 2) {
+          notifyAll({
+            type: 'ERROR',
+            error: 'Refresh TradingView Favorites first. At least 2 favorite indicators are required.',
+          });
+          return;
+        }
+
         let symbols: string[] | undefined;
         if (msg.type === 'START_WATCHLIST_SCAN') {
           const wl = await sendMessageToTab(tvTab.id, { type: 'GET_WATCHLIST' }, 'dist/content/tradingview.js');
@@ -831,13 +885,12 @@ chrome.runtime.onMessage.addListener((msg: any, sender, sendResponse) => {
           await saveSettings({ watchlistSymbols: symbols });
         }
 
-        await batchRunner.run(
+        await batchRunner.runFavorites(
           tvTab.id,
           currentChatTabId,
           tvTab.windowId,
-          msg.mode as BatchMode,
-          msg.presetId,
-          { symbols },
+          favorites.indicators,
+          { symbols, maxPairs: msg.maxPairs || 100 },
         );
       } catch (err) {
         notifyAll({ type: 'ERROR', error: err instanceof Error ? err.message : 'Batch failed' });

@@ -38,8 +38,8 @@ export const WORKFLOW_ACTIONS: WorkflowAction[] = [
   { id: 'screenshot', category: 'capture', title: 'Screenshot chart', description: 'Save PNG of current view' },
 
   // Indicators
-  { id: 'batch-start', category: 'indicators', title: 'Start batch test', description: 'Cycle indicator pairs + AI' },
-  { id: 'watchlist-scan', category: 'indicators', title: 'Scan watchlist', description: 'Batch across watchlist symbols' },
+  { id: 'batch-start', category: 'indicators', title: 'Favorites batch', description: 'Test saved favorite pairs + AI' },
+  { id: 'watchlist-scan', category: 'indicators', title: 'Scan watchlist', description: 'Favorites batch across symbols' },
   { id: 'remove-indicators', category: 'indicators', title: 'Remove indicators', description: 'Clear all studies from chart' },
 
   // Drawing

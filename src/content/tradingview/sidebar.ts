@@ -1,7 +1,6 @@
 import { ANALYSIS_TYPE_LABELS, type AnalysisType } from '../../config/analysis-prompts';
-import { INDICATOR_PRESETS } from '../../config/indicator-presets';
 import { ACTION_CATEGORIES, getActionsByCategory } from '../../config/workflow-actions';
-import type { AnalysisResult, BackgroundMessage, BatchMode, ChatMessage, DebugLogEntry, ExtensionSettings } from '../../types';
+import type { AnalysisResult, BackgroundMessage, BatchMode, ChatMessage, DebugLogEntry, ExtensionSettings, IndicatorDef } from '../../types';
 import { getChartContext } from './indicators';
 import { copyToClipboard, renderMarkdown } from './markdown';
 import { formatStatusStep } from './timing';
@@ -17,6 +16,8 @@ let toggleBtn: HTMLButtonElement | null = null;
 let activeTab = 'actions';
 let chatHistory: ChatMessage[] = [];
 let batchResults: AnalysisResult[] = [];
+let favoriteIndicators: IndicatorDef[] = [];
+let favoriteIndicatorsRefreshedAt: number | undefined;
 let latestAnalysis = '';
 let debugLogs: DebugLogEntry[] = [];
 let automationUiDetached = false;
@@ -24,8 +25,8 @@ let resultsSortByScore = true;
 let saveWidthTimer: ReturnType<typeof setTimeout> | null = null;
 
 type Handlers = {
-  onBatchStart: (mode: BatchMode, presetId: string) => void;
-  onWatchlistScan: (mode: BatchMode, presetId: string) => void;
+  onBatchStart: (mode: BatchMode, presetId: string, maxPairs?: number) => void;
+  onWatchlistScan: (mode: BatchMode, presetId: string, maxPairs?: number) => void;
   onAnalyze: () => void;
   onStop: () => void;
   onPause: () => void;
@@ -340,10 +341,6 @@ function injectStyles(): void {
   document.head.appendChild(style);
 }
 
-function presetOptions(): string {
-  return INDICATOR_PRESETS.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
-}
-
 function analysisTypeOptions(): string {
   return (Object.entries(ANALYSIS_TYPE_LABELS) as [AnalysisType, string][])
     .map(([id, label]) => `<option value="${id}">${label}</option>`)
@@ -603,6 +600,51 @@ function renderResultsLog(): void {
   bindResultCardEvents(log);
 }
 
+function formatRefreshTime(ts?: number): string {
+  return ts ? new Date(ts).toLocaleString() : 'Never';
+}
+
+function getMaxPairs(): number {
+  const input = document.getElementById('tv-ai-max-pairs') as HTMLInputElement | null;
+  const n = Number(input?.value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 100;
+}
+
+function renderFavoriteIndicators(): void {
+  const summary = document.getElementById('tv-ai-favorites-summary');
+  const list = document.getElementById('tv-ai-favorites-list');
+  if (summary) {
+    summary.textContent = `${favoriteIndicators.length} saved favorite indicator(s) · refreshed ${formatRefreshTime(favoriteIndicatorsRefreshedAt)}`;
+  }
+  if (!list) return;
+
+  if (!favoriteIndicators.length) {
+    list.innerHTML = '<div class="results-empty">No favorites saved — click Refresh Favorites first</div>';
+    return;
+  }
+
+  list.innerHTML = favoriteIndicators.slice(0, 20).map(ind => `
+    <div class="guide-level-item">
+      <div class="guide-level-dot" style="background:#2962ff"></div>
+      <div><strong>${escapeHtml(ind.name)}</strong><br><span style="color:#787b86;font-size:10px">${escapeHtml(ind.source || 'favorite')}</span></div>
+    </div>
+  `).join('') + (favoriteIndicators.length > 20
+    ? `<div style="color:#787b86;font-size:11px;padding:4px 8px">+${favoriteIndicators.length - 20} more</div>`
+    : '');
+}
+
+function loadFavoriteIndicators(): void {
+  chrome.runtime.sendMessage({ type: 'GET_FAVORITE_INDICATORS' }, (res: {
+    indicators?: IndicatorDef[];
+    refreshedAt?: number;
+  }) => {
+    if (chrome.runtime.lastError) return;
+    favoriteIndicators = res?.indicators || [];
+    favoriteIndicatorsRefreshedAt = res?.refreshedAt;
+    renderFavoriteIndicators();
+  });
+}
+
 function updateOnboarding(settings?: { apiKey?: string; aiProvider?: string; onboardingComplete?: boolean }): void {
   const el = document.getElementById('tv-ai-onboarding');
   if (!el) return;
@@ -719,7 +761,7 @@ export function createSidebar(h: Handlers): void {
       <div class="header-top">
         <div>
           <h2>Trading AI Lab</h2>
-          <span class="sub">Built-in indicators · max 2 per chart</span>
+          <span class="sub">TradingView favorites · max 2 per chart</span>
           <div class="badge-row">
             <span class="provider-badge" id="tv-ai-provider-badge">API</span>
             <span class="chart-badge" id="tv-ai-chart-badge">—</span>
@@ -769,23 +811,23 @@ export function createSidebar(h: Handlers): void {
         <div id="tv-ai-onboarding" class="onboarding" style="display:none">
           <h3>Quick setup</h3>
           <div class="onboarding-step" data-step="1"><span class="num">1</span><span>Add API key in extension popup → Settings</span></div>
-          <div class="onboarding-step" data-step="2"><span class="num">2</span><span>Pick a preset below, then Start Batch Test</span></div>
+          <div class="onboarding-step" data-step="2"><span class="num">2</span><span>Refresh TradingView Favorites, then Start Batch Test</span></div>
           <div class="onboarding-actions">
             <button class="lab-btn secondary" type="button" id="tv-ai-open-settings">Open Settings</button>
             <button class="lab-btn ghost" type="button" id="tv-ai-dismiss-onboard">Dismiss</button>
           </div>
         </div>
         <div class="section">
-          <div class="section-title">Indicator batch</div>
-          <select id="tv-ai-lab-preset">${presetOptions()}</select>
-          <select id="tv-ai-lab-mode">
-            <option value="full-batch">All pairs (full batch)</option>
-            <option value="sequential">Sequential pairs</option>
-            <option value="fixed-first">Fixed first, swap second</option>
-            <option value="fixed-second">Fixed second, swap first</option>
-          </select>
-          <button class="lab-btn primary" id="tv-ai-lab-start" type="button">Start Batch Test</button>
-          <button class="lab-btn secondary" id="tv-ai-lab-watchlist" type="button">Scan Watchlist</button>
+          <div class="section-title">Favorites batch</div>
+          <button class="lab-btn secondary" id="tv-ai-refresh-favorites" type="button">Refresh Favorites</button>
+          <div class="status" id="tv-ai-favorites-summary">No favorites loaded</div>
+          <div class="guide-level-list" id="tv-ai-favorites-list" style="margin:8px 0;max-height:150px">
+            <div class="results-empty">No favorites saved — click Refresh Favorites first</div>
+          </div>
+          <label style="font-size:11px;color:#787b86;display:block;margin-bottom:4px">Max pairs</label>
+          <input id="tv-ai-max-pairs" type="number" min="1" step="1" value="100" />
+          <button class="lab-btn primary" id="tv-ai-lab-start" type="button">Start Favorites Batch</button>
+          <button class="lab-btn secondary" id="tv-ai-lab-watchlist" type="button">Scan Watchlist with Favorites</button>
           <div class="run-controls">
             <div class="btn-row" id="tv-ai-stop-row" style="display:none">
               <button class="lab-btn danger" id="tv-ai-lab-stop" type="button">Stop</button>
@@ -904,19 +946,34 @@ export function createSidebar(h: Handlers): void {
   });
 
   const startBatch = () => {
-    const mode = (document.getElementById('tv-ai-lab-mode') as HTMLSelectElement).value as BatchMode;
-    const presetId = (document.getElementById('tv-ai-lab-preset') as HTMLSelectElement).value;
-    chrome.runtime.sendMessage({ type: 'SAVE_SETTINGS', settings: { activePresetId: presetId, onboardingComplete: true } });
+    chrome.runtime.sendMessage({ type: 'SAVE_SETTINGS', settings: { onboardingComplete: true } });
     setSidebarRunning(true);
-    runHandler(() => handlers!.onBatchStart(mode, presetId));
+    runHandler(() => handlers!.onBatchStart('full-batch', 'favorites', getMaxPairs()));
   };
+
+  document.getElementById('tv-ai-refresh-favorites')?.addEventListener('click', () => {
+    updateSidebarStatus('Refreshing TradingView favorites...');
+    chrome.runtime.sendMessage({ type: 'REFRESH_FAVORITE_INDICATORS' }, (res: {
+      ok?: boolean;
+      error?: string;
+      indicators?: IndicatorDef[];
+      refreshedAt?: number;
+    }) => {
+      if (chrome.runtime.lastError || res?.ok === false) {
+        updateSidebarStatus(res?.error || chrome.runtime.lastError?.message || 'Favorite refresh failed');
+        return;
+      }
+      favoriteIndicators = res?.indicators || [];
+      favoriteIndicatorsRefreshedAt = res?.refreshedAt;
+      renderFavoriteIndicators();
+      updateSidebarStatus(`Saved ${favoriteIndicators.length} favorite indicator(s)`);
+    });
+  });
 
   document.getElementById('tv-ai-lab-start')?.addEventListener('click', startBatch);
   document.getElementById('tv-ai-lab-watchlist')?.addEventListener('click', () => {
-    const mode = (document.getElementById('tv-ai-lab-mode') as HTMLSelectElement).value as BatchMode;
-    const presetId = (document.getElementById('tv-ai-lab-preset') as HTMLSelectElement).value;
     setSidebarRunning(true);
-    runHandler(() => handlers!.onWatchlistScan(mode, presetId));
+    runHandler(() => handlers!.onWatchlistScan('full-batch', 'favorites', getMaxPairs()));
   });
 
   bindActionCards();
@@ -1009,9 +1066,6 @@ export function createSidebar(h: Handlers): void {
     updateProviderBadge(s.aiProvider || 'openrouter', s.model || '');
     updateOnboarding(s);
 
-    const preset = document.getElementById('tv-ai-lab-preset') as HTMLSelectElement | null;
-    if (preset && s.activePresetId) preset.value = s.activePresetId;
-
     if (s.sidebarWidth) setSidebarWidth(s.sidebarWidth, false);
     toggleSidebar(s.sidebarOpen !== false);
   });
@@ -1031,6 +1085,7 @@ export function createSidebar(h: Handlers): void {
       renderResultsLog();
     }
   });
+  loadFavoriteIndicators();
   requestDebugLogs();
 
   if (automationUiDetached) setAutomationUiDetached(true);
