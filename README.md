@@ -88,39 +88,50 @@ Each combo follows the same deterministic loop. The batch runner orchestrates ta
 
 ```mermaid
 sequenceDiagram
-  actor User
-  participant Sidebar
-  participant BG as Background
-  participant BR as BatchRunner
-  participant TV as TradingView CS
-  participant AI as AI Provider
+    actor User
+    participant Sidebar
+    participant BG as Background
+    participant BR as BatchRunner
+    participant TV as TradingView CS
+    participant AI as AI Provider
+    participant GPT as ChatGPT Tab
 
-  User->>Sidebar: Start Batch Test
-  Sidebar->>BG: START_INDICATOR_BATCH
-  BG->>BR: run(preset, mode)
+    User->>Sidebar: Start Batch Test
+    Sidebar->>BG: START_INDICATOR_BATCH
+    BG->>BR: run(preset, mode)
 
-  loop For each combo [A, B]
-    BR->>TV: switchToTab + APPLY_COMBO
-    Note over TV: 1. Remove all legend studies<br/>2. Open indicators dialog<br/>3. Select Technicals sidebar<br/>4. Search + add A, then B<br/>5. Only STD; built-ins
-    TV-->>BR: ok
-    BR->>TV: WAIT_CHART_READY
-    TV-->>BR: ok
-    BR->>TV: GET_CHART_CONTEXT
-    TV-->>BR: symbol, timeframe, price
-    BR->>BR: captureVisibleTab (PNG)
+    loop For each combo A and B
+        BR->>TV: switchToTab and APPLY_COMBO
 
-    alt API mode
-      BR->>AI: analyzeWithAI(prompt + image)
-      AI-->>BR: analysis + score
-      BR->>Sidebar: ANALYSIS_RESULT
-    else ChatGPT tab mode
-      BR->>GPT: PASTE_IMAGE + SEND_ENTER
-      BR->>Sidebar: ANALYSIS_RESULT
+        Note over TV: Remove all legend studies
+        Note over TV: Open indicators dialog
+        Note over TV: Select Technicals sidebar
+        Note over TV: Search and add A, then B
+        Note over TV: Only STD built-in indicators
+
+        TV-->>BR: ok
+
+        BR->>TV: WAIT_CHART_READY
+        TV-->>BR: ok
+
+        BR->>TV: GET_CHART_CONTEXT
+        TV-->>BR: symbol, timeframe, price
+
+        BR->>BR: captureVisibleTab PNG
+
+        alt API mode
+            BR->>AI: analyzeWithAI prompt and image
+            AI-->>BR: analysis and score
+            BR->>Sidebar: ANALYSIS_RESULT
+        else ChatGPT tab mode
+            BR->>GPT: PASTE_IMAGE and SEND_ENTER
+            GPT-->>BR: Analysis response
+            BR->>Sidebar: ANALYSIS_RESULT
+        end
     end
-  end
 
-  BR->>Sidebar: batch_complete / CYCLE_STOPPED
-```
+    BR->>Sidebar: batch_complete or CYCLE_STOPPED
+
 
 ---
 
