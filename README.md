@@ -102,21 +102,16 @@ sequenceDiagram
 
     loop For each combo A and B
         BR->>TV: switchToTab and APPLY_COMBO
-
         Note over TV: Remove all legend studies
         Note over TV: Open indicators dialog
         Note over TV: Select Technicals sidebar
         Note over TV: Search and add A, then B
         Note over TV: Only STD built-in indicators
-
         TV-->>BR: ok
-
         BR->>TV: WAIT_CHART_READY
         TV-->>BR: ok
-
         BR->>TV: GET_CHART_CONTEXT
         TV-->>BR: symbol, timeframe, price
-
         BR->>BR: captureVisibleTab PNG
 
         alt API mode
@@ -131,7 +126,7 @@ sequenceDiagram
     end
 
     BR->>Sidebar: batch_complete or CYCLE_STOPPED
-
+```
 
 ---
 
@@ -141,29 +136,29 @@ DOM helpers live in `tv-dom.ts` and `indicators.ts`. Selectors were tuned agains
 
 ```mermaid
 flowchart LR
-  subgraph Remove["Step 1 — Remove"]
-    R1["Find legend studies<br/>legend-delete-action"]
-    R2["Click remove until count = 0"]
-    R1 --> R2
-  end
+    subgraph Remove["Step 1 - Remove"]
+        R1["Find legend studies: legend-delete-action"]
+        R2["Click remove until count = 0"]
+        R1 --> R2
+    end
 
-  subgraph Add["Step 2–3 — Add built-ins"]
-    A1["Open indicators dialog"]
-    A2["Click Technicals sidebar<br/>indicator-sidebar-item-built-ins"]
-    A3["Search indicator.searchTerm"]
-    A4["Score list items<br/>data-id starts with STD;"]
-    A5["Click .main-WeNdU0sq row"]
-    A6["waitForIndicatorCount"]
-    A1 --> A2 --> A3 --> A4 --> A5 --> A6
-  end
+    subgraph Add["Step 2-3 - Add built-ins"]
+        A1["Open indicators dialog"]
+        A2["Click Technicals sidebar: indicator-sidebar-item-built-ins"]
+        A3["Search indicator.searchTerm"]
+        A4["Score list items: data-id starts with STD"]
+        A5["Click .main-WeNdU0sq row"]
+        A6["waitForIndicatorCount"]
+        A1 --> A2 --> A3 --> A4 --> A5 --> A6
+    end
 
-  subgraph Ready["Step 4–5 — Settle"]
-    C1["Close dialog"]
-    C2["waitForChartReady"]
-    C1 --> C2
-  end
+    subgraph Ready["Step 4-5 - Settle"]
+        C1["Close dialog"]
+        C2["waitForChartReady"]
+        C1 --> C2
+    end
 
-  Remove --> Add --> Ready
+    Remove --> Add --> Ready
 ```
 
 ### Built-in detection rules
